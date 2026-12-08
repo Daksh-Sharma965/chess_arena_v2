@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#101714"><title>Chess Arena</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/socket.io/socket.io.js" defer></script>
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar"><a class="brand" href="#"><span class="brand-mark">♞</span><span>CHESS<span class="brand-muted"> ARENA</span></span></a><div class="top-actions"><span id="connection-pill" class="pill"><i></i> Local game</span><button class="ghost-btn" id="account-btn">Sign in</button></div></header>
+    <main>
+      <section class="intro"><div><p class="eyebrow">THINK. PLAN. PLAY.</p><h1>Your next move<br><em>starts here.</em></h1><p class="intro-copy">A clean, simple place to play chess, practise tactics and challenge a friend.</p></div><div class="intro-stat"><span class="stat-icon">♟</span><span><strong id="games-count">0</strong><small>games saved</small></span></div></section>
+      <section class="game-layout">
+        <div class="board-panel">
+          <div class="player-strip"><div class="avatar dark-avatar">♟</div><div class="player-meta"><strong id="black-name">Black</strong><small id="black-sub">Opponent</small></div><div class="clock" id="black-clock">10:00</div></div>
+          <div class="board-frame"><div id="board" class="board" aria-label="Chess board"></div></div>
+          <div class="player-strip bottom-player"><div class="avatar light-avatar">♙</div><div class="player-meta"><strong id="white-name">White</strong><small id="white-sub">You</small></div><div class="clock active-clock" id="white-clock">10:00</div></div>
+          <div class="board-actions"><button class="secondary-btn" id="undo-btn">↶ <span>Undo</span></button><button class="secondary-btn" id="flip-btn">⇅ <span>Flip</span></button><button class="secondary-btn" id="new-btn">＋ <span>New game</span></button></div>
+        </div>
+        <aside class="side-panel">
+          <div class="mode-tabs"><button class="mode-tab active" data-mode="local">Local</button><button class="mode-tab" data-mode="computer">Vs computer</button><button class="mode-tab" data-mode="online">Online</button></div>
+          <div class="status-card"><div class="status-heading"><span class="live-dot"></span><span id="game-status">White to move</span></div><p id="status-detail">Choose a piece to see its legal moves.</p></div>
+          <div class="panel-section" id="mode-options"><div class="section-title">GAME SETTINGS</div><label class="field-label" for="difficulty">Computer strength</label><select id="difficulty"><option value="6">Beginner</option><option value="10" selected>Intermediate</option><option value="14">Advanced</option></select><button class="primary-btn full" id="start-mode-btn">Start computer game</button></div>
+          <div class="panel-section"><div class="section-row"><div class="section-title">MOVE HISTORY</div><span class="move-count" id="move-count">0 moves</span></div><div id="move-list" class="move-list"><p class="empty-state">Your moves will appear here.</p></div></div>
+          <div class="panel-section utility-actions"><button class="text-btn" id="resign-btn">Resign game</button><button class="text-btn" id="draw-btn">Offer / claim draw</button></div>
+          <div class="tip-card"><span>✦</span><p><strong>Quick tip</strong><br>Control the centre, develop your pieces and keep your king safe.</p></div>
+        </aside>
+      </section>
+      <section class="lower-grid"><div class="lower-card"><span class="lower-icon">♜</span><div><h3>Play your way</h3><p>Practise locally, challenge the computer or invite a friend into a private room.</p></div></div><div class="lower-card"><span class="lower-icon">⌁</span><div><h3>Learn as you play</h3><p>Legal moves, move history, undo, promotion and game-ending rules are built in.</p></div></div><div class="lower-card"><span class="lower-icon">◈</span><div><h3>Keep your progress</h3><p>Create an account to save your game history on this server.</p></div></div></section>
+      <footer>CHESS ARENA <span>·</span> BUILT TO HELP YOU THINK A MOVE AHEAD</footer>
+    </main>
+  </div>
+  <div class="modal-backdrop hidden" id="account-modal"><div class="modal"><button class="modal-close" data-close="account-modal">×</button><p class="eyebrow">PLAYER ACCOUNT</p><h2 id="auth-title">Welcome back</h2><p class="modal-copy">Sign in to save your games and play online.</p><div class="auth-switch"><button class="active" data-auth="login">Sign in</button><button data-auth="register">Create account</button></div><form id="auth-form"><label>Username<input id="auth-username" required minlength="3" maxlength="18" autocomplete="username"></label><label>Password<input id="auth-password" type="password" required minlength="8" autocomplete="current-password"></label><button class="primary-btn full" id="auth-submit">Sign in</button><p class="form-message" id="auth-message"></p></form></div></div>
+  <div class="modal-backdrop hidden" id="online-modal"><div class="modal"><button class="modal-close" data-close="online-modal">×</button><p class="eyebrow">PLAY WITH A FRIEND</p><h2>Online match</h2><p class="modal-copy">Sign in first, then create a private room or join with a room code.</p><button class="primary-btn full" id="create-room">Create a room</button><div class="join-row"><input id="room-code" placeholder="Enter room code" maxlength="6"><button class="secondary-btn" id="join-room">Join</button></div><p class="form-message" id="online-message"></p></div></div>
+  <div class="toast" id="toast"></div>
+</body>
+</html>

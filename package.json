@@ -1,0 +1,9 @@
+{
+  "name": "chess-arena",
+  "version": "2.0.0",
+  "private": true,
+  "description": "A beginner-friendly chess website with local play, accounts, online rooms and an optional Stockfish engine.",
+  "main": "server.js",
+  "scripts": {"start": "node server.js", "dev": "node --watch server.js", "build:cpp": "g++ -std=c++17 -O2 cpp/engine_bridge.cpp -o cpp/engine_bridge"},
+  "dependencies": {"bcryptjs": "^2.4.3", "better-sqlite3": "^11.8.1", "chess.js": "^1.4.0", "express": "^4.21.2", "jsonwebtoken": "^9.0.2", "socket.io": "^4.8.1"}
+}
