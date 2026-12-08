@@ -1,0 +1,7 @@
+const DATA_DIR = path.join(__dirname, 'data');
+
+fs.mkdirSync(DATA_DIR, { recursive: true });
+
+const db = new Database(
+  path.join(DATA_DIR, 'chess-arena.sqlite')
+);
