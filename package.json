@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "build:cpp": "g++ -std=c++17 -O2 cpp/engine_bridge.cpp -o cpp/engine_bridge"
+    "build:cpp": "g++ -std=c++17 -O2 cpp/engine_bridge.cpp -o cpp/engine_bridge",
     "postinstall": "node postinstall-fix.js"
   },
   "dependencies": {
