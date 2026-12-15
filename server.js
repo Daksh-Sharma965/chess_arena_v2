@@ -1,4 +1,3 @@
-const fs = require('fs');
 const express = require('express');
 const http = require('http');
 const path = require('path');
@@ -7,7 +6,7 @@ const jwt = require('jsonwebtoken');
 const Database = require('better-sqlite3');
 const { Chess } = require('chess.js');
 const { Server } = require('socket.io');
-const { spawn } = require('child_process');
+const stockfish = require('stockfish');
 const crypto = require('crypto');
 
 const app = express();
@@ -15,10 +14,7 @@ const server = http.createServer(app);
 const io = new Server(server);
 const PORT = process.env.PORT || 3000;
 const SECRET = process.env.JWT_SECRET || 'change-this-secret-before-deploying';
-const dataDir = path.join(__dirname, 'data');
-fs.mkdirSync(dataDir, { recursive: true });
-
-const db = new Database(path.join(dataDir, 'chess-arena.sqlite'));
+const db = new Database(path.join(__dirname, 'data', 'chess-arena.sqlite'));
 db.pragma('journal_mode = WAL');
 db.exec(`CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS games (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, opponent TEXT NOT NULL, result TEXT NOT NULL, pgn TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(user_id) REFERENCES users(id));`);
@@ -61,22 +57,49 @@ app.post('/api/history', auth, (req, res) => {
   res.json({ ok: true });
 });
 
-// Stockfish is an optional local executable. Set STOCKFISH_PATH to its full path.
+// Stockfish runs from the npm WebAssembly package, so Render does not need a
+// separately installed native Stockfish executable.
 app.post('/api/engine', async (req, res) => {
   const fen = String(req.body.fen || '');
-  try { new Chess(fen); } catch { return res.status(400).json({ error: 'Invalid chess position.' }); }
-  const executable = process.env.STOCKFISH_PATH || 'stockfish';
-  const child = spawn(executable, [], { stdio: ['pipe','pipe','ignore'] });
-  let output = '', finished = false;
-  const timeout = setTimeout(() => { if (!finished) { finished = true; child.kill(); res.status(504).json({ error: 'Chess engine timed out. Check Stockfish installation.' }); } }, 12000);
-  child.stdout.on('data', chunk => {
-    output += chunk.toString();
-    const match = output.match(/bestmove\s+([a-h][1-8][a-h][1-8][qrbn]?)/);
-    if (match && !finished) { finished = true; clearTimeout(timeout); child.kill(); res.json({ move: match[1] }); }
-  });
-  child.on('error', () => { if (!finished) { finished = true; clearTimeout(timeout); res.status(503).json({ error: 'Stockfish was not found. Install it and set STOCKFISH_PATH.' }); } });
-  child.on('close', () => { if (!finished) { finished = true; clearTimeout(timeout); res.status(503).json({ error: 'Stockfish stopped before returning a move.' }); } });
-  child.stdin.write(`uci\nisready\nposition fen ${fen}\ngo depth 12\n`);
+  let position;
+  try { position = new Chess(fen); }
+  catch { return res.status(400).json({ error: 'Invalid chess position.' }); }
+  if (position.isGameOver()) return res.status(400).json({ error: 'The game is already over.' });
+
+  const skillLevel = Math.max(0, Math.min(20, Number.parseInt(req.body.skillLevel, 10) || 10));
+  const depth = skillLevel <= 7 ? 7 : skillLevel <= 12 ? 10 : 13;
+  let engine;
+  let finished = false;
+  const timeout = setTimeout(() => {
+    if (finished) return;
+    finished = true;
+    try { engine?.terminate(); } catch {}
+    if (!res.headersSent) res.status(504).json({ error: 'Stockfish took too long to respond. Please try again.' });
+  }, 20000);
+
+  try {
+    engine = stockfish('lite-single', line => {
+      const output = String(line);
+      const match = output.match(/\bbestmove\s+([a-h][1-8][a-h][1-8][qrbn]?)/);
+      if (!match || finished) return;
+      finished = true;
+      clearTimeout(timeout);
+      try { engine.terminate(); } catch {}
+      if (!res.headersSent) res.json({ move: match[1] });
+    });
+    engine.processCommand('uci');
+    engine.processCommand(`setoption name Skill Level value ${skillLevel}`);
+    engine.processCommand('isready');
+    engine.processCommand(`position fen ${fen}`);
+    engine.processCommand(`go depth ${depth}`);
+  } catch (error) {
+    if (!finished) {
+      finished = true;
+      clearTimeout(timeout);
+      try { engine?.terminate(); } catch {}
+      if (!res.headersSent) res.status(503).json({ error: 'Could not start the Stockfish engine.' });
+    }
+  }
 });
 
 const rooms = new Map();

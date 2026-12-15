@@ -40,3 +40,12 @@ Set a long random `JWT_SECRET`, configure HTTPS, use a persistent disk for the S
 - The browser loads chess.js from jsDelivr, so an internet connection is needed when opening the app.
 - Stockfish is not bundled; install it separately to enable the AI mode.
 - Online rooms work between users connected to the same deployed server. This package is a local runnable project, not a hosted public website.
+
+
+## Updated deployment notes (Stockfish + board sizing)
+
+- The board now uses an explicit 8-by-8 CSS grid with equal-sized rows and columns.
+- The computer opponent uses the `stockfish` npm package (`lite-single` WebAssembly build). No system-level Stockfish executable or `STOCKFISH_PATH` environment variable is required.
+- The computer opponent plays Black after the human plays White. Select Beginner, Intermediate or Advanced before starting.
+- Deploy the updated project to Render with the existing build command left blank and start command `npm start`. Make sure Render installs dependencies from `package.json` (normal Node web service behaviour).
+- Stockfish.js is distributed under GPL-3.0; retain its license notices and review the license obligations if redistributing the project.
