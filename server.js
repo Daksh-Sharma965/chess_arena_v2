@@ -63,45 +63,123 @@ app.post('/api/history', auth, (req, res) => {
 // Stockfish runs from the npm WebAssembly package, so Render does not need a
 // separately installed native Stockfish executable.
 app.post('/api/engine', async (req, res) => {
+  
+app.post('/api/engine', (req, res) => {
   const fen = String(req.body.fen || '');
-  let position;
-  try { position = new Chess(fen); }
-  catch { return res.status(400).json({ error: 'Invalid chess position.' }); }
-  if (position.isGameOver()) return res.status(400).json({ error: 'The game is already over.' });
 
-  const skillLevel = Math.max(0, Math.min(20, Number.parseInt(req.body.skillLevel, 10) || 10));
+  let position;
+  try {
+    position = new Chess(fen);
+  } catch {
+    return res.status(400).json({ error: 'Invalid chess position.' });
+  }
+
+  if (position.isGameOver()) {
+    return res.status(400).json({ error: 'Game is already over.' });
+  }
+
+  const requestedLevel = Number.parseInt(req.body.skillLevel, 10);
+  const skillLevel = Number.isFinite(requestedLevel)
+    ? Math.max(0, Math.min(20, requestedLevel))
+    : 10;
+
   const depth = skillLevel <= 7 ? 7 : skillLevel <= 12 ? 10 : 13;
+
   let engine;
   let finished = false;
+  let stage = 'uci';
+  let outputBuffer = '';
+
   const timeout = setTimeout(() => {
+    finish(504, { error: 'Stockfish timed out.' });
+  }, 30000);
+
+  function finish(status, data) {
     if (finished) return;
     finished = true;
-    try { engine?.terminate(); } catch {}
-    if (!res.headersSent) res.status(504).json({ error: 'Stockfish took too long to respond. Please try again.' });
-  }, 20000);
+    clearTimeout(timeout);
 
-  try {
-    engine = stockfish('lite-single', line => {
-      const output = String(line);
-      const match = output.match(/\bbestmove\s+([a-h][1-8][a-h][1-8][qrbn]?)/);
-      if (!match || finished) return;
-      finished = true;
-      clearTimeout(timeout);
-      try { engine.terminate(); } catch {}
-      if (!res.headersSent) res.json({ move: match[1] });
-    });
-    engine.processCommand('uci');
+    try {
+      engine?.terminate();
+    } catch (e) {
+      console.error('Stockfish cleanup:', e.message);
+    }
+
+    if (!res.headersSent) {
+      res.status(status).json(data);
+    }
+  }
+
+  function sendSearchCommands() {
+    stage = 'search';
+    engine.processCommand('ucinewgame');
     engine.processCommand(`setoption name Skill Level value ${skillLevel}`);
-    engine.processCommand('isready');
     engine.processCommand(`position fen ${fen}`);
     engine.processCommand(`go depth ${depth}`);
+  }
+
+  try {
+    engine = stockfish('lite-single', message => {
+      if (finished) return;
+
+      outputBuffer += String(message);
+      const lines = outputBuffer.split(/\r?\n/);
+      outputBuffer = lines.pop() || '';
+
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line) continue;
+
+        console.log('Stockfish:', line);
+
+        if (stage === 'uci' && line === 'uciok') {
+          stage = 'ready';
+          engine.processCommand('isready');
+        }
+
+        else if (stage === 'ready' && line === 'readyok') {
+          sendSearchCommands();
+        }
+
+        else if (stage === 'search' && line.startsWith('bestmove ')) {
+          const match = line.match(
+            /^bestmove\s+([a-h][1-8][a-h][1-8][qrbn]?)(?:\s|$)/
+          );
+
+          if (!match) {
+            finish(422, { error: 'Stockfish returned no legal move.' });
+            return;
+          }
+
+          const uciMove = match[1];
+
+          try {
+            const move = position.move({
+              from: uciMove.slice(0, 2),
+              to: uciMove.slice(2, 4),
+              promotion: uciMove[4] || 'q'
+            });
+
+            if (!move) {
+              finish(422, { error: 'Stockfish returned an illegal move.' });
+              return;
+            }
+
+            finish(200, { move: uciMove });
+          } catch (error) {
+            finish(422, { error: 'Invalid Stockfish move.' });
+          }
+
+          return;
+        }
+      }
+    });
+
+    engine.processCommand('uci');
+
   } catch (error) {
-    if (!finished) {
-      finished = true;
-      clearTimeout(timeout);
-      try { engine?.terminate(); } catch {}
-      if (!res.headersSent) res.status(503).json({ error: 'Could not start the Stockfish engine.' });
-    }
+    console.error('Stockfish startup error:', error);
+    finish(503, { error: 'Could not start Stockfish.' });
   }
 });
 
@@ -143,3 +221,4 @@ io.on('connection', socket => {
 
 app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 server.listen(PORT, () => console.log(`Chess Arena running at http://localhost:${PORT}`));
+ 
